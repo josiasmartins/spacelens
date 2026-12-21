@@ -22,13 +22,13 @@ $g.DrawLine($pen2, 146, 142, 202, 198)
 $fill = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(235,255,255,255))
 $g.FillRectangle($fill, 82, 110, 14, 28); $g.FillRectangle($fill, 104, 90, 14, 48); $g.FillRectangle($fill, 126, 76, 14, 62)
 $g.Dispose()
-$bmp.Save("$PSScriptRoot\assets\icon.png", [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Save("$PSScriptRoot\..\assets\icon.png", [System.Drawing.Imaging.ImageFormat]::Png)
 # ICO com PNG embutido
-$png = [System.IO.File]::ReadAllBytes("$PSScriptRoot\assets\icon.png")
+$png = [System.IO.File]::ReadAllBytes("$PSScriptRoot\..\assets\icon.png")
 $ms = New-Object System.IO.MemoryStream
 $w = New-Object System.IO.BinaryWriter $ms
 $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]1)
 $w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0)
 $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$png.Length); $w.Write([uint32]22)
 $w.Write($png)
-[System.IO.File]::WriteAllBytes("$PSScriptRoot\assets\icon.ico", $ms.ToArray())
+[System.IO.File]::WriteAllBytes("$PSScriptRoot\..\assets\icon.ico", $ms.ToArray())

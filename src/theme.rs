@@ -1,7 +1,6 @@
-//! Tema escuro, fontes e funções de formatação.
+//! Dark theme: colors, fonts and widget styling.
 
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, Stroke, TextStyle};
-use std::time::SystemTime;
 
 pub const BG: Color32 = Color32::from_rgb(0x0E, 0x10, 0x16);
 pub const PANEL: Color32 = Color32::from_rgb(0x14, 0x17, 0x20);
@@ -67,73 +66,14 @@ pub fn apply(ctx: &egui::Context) {
     });
 }
 
-pub fn human(bytes: u64) -> String {
-    const U: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
-    let mut v = bytes as f64;
-    let mut i = 0;
-    while v >= 1024.0 && i < U.len() - 1 {
-        v /= 1024.0;
-        i += 1;
-    }
-    if i == 0 {
-        format!("{bytes} B")
-    } else if v >= 100.0 {
-        format!("{v:.0} {}", U[i])
-    } else if v >= 10.0 {
-        format!("{v:.1} {}", U[i])
-    } else {
-        format!("{v:.2} {}", U[i])
-    }
-}
-
-pub fn num(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push('.');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// dd/mm/aaaa a partir de um SystemTime (UTC).
-pub fn date(t: Option<SystemTime>) -> String {
-    let Some(t) = t else { return "—".into() };
-    let Ok(d) = t.duration_since(SystemTime::UNIX_EPOCH) else { return "—".into() };
-    let z = (d.as_secs() / 86400) as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + (month <= 2) as i64;
-    format!("{day:02}/{month:02}/{year}")
-}
-
-pub const CATEGORIES: [(&str, Color32); 8] = [
-    ("Vídeos", Color32::from_rgb(0xF4, 0x5B, 0x69)),
-    ("Imagens", Color32::from_rgb(0x22, 0xD3, 0xEE)),
-    ("Áudio", Color32::from_rgb(0xFF, 0xB0, 0x3B)),
-    ("Documentos", Color32::from_rgb(0x7C, 0x6C, 0xFF)),
-    ("Compactados", Color32::from_rgb(0xE0, 0x6C, 0xF0)),
-    ("Programas", Color32::from_rgb(0x3D, 0xDC, 0x97)),
-    ("Código", Color32::from_rgb(0x5B, 0x9B, 0xFF)),
-    ("Outros", Color32::from_rgb(0x6B, 0x72, 0x88)),
+/// Color of each file category, same order as [`spacelens::format::CATEGORY_NAMES`].
+pub const CATEGORY_COLORS: [Color32; 8] = [
+    Color32::from_rgb(0xF4, 0x5B, 0x69), // videos
+    Color32::from_rgb(0x22, 0xD3, 0xEE), // images
+    Color32::from_rgb(0xFF, 0xB0, 0x3B), // audio
+    Color32::from_rgb(0x7C, 0x6C, 0xFF), // documents
+    Color32::from_rgb(0xE0, 0x6C, 0xF0), // archives
+    Color32::from_rgb(0x3D, 0xDC, 0x97), // programs
+    Color32::from_rgb(0x5B, 0x9B, 0xFF), // code
+    Color32::from_rgb(0x6B, 0x72, 0x88), // other
 ];
-
-pub fn category(ext: &str) -> usize {
-    match ext {
-        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "flv" | "webm" | "m4v" | "mpg" | "mpeg" | "ts" | "vob" => 0,
-        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "tif" | "tiff" | "heic" | "raw" | "cr2" | "nef" | "psd" | "svg" | "ico" => 1,
-        "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" | "wma" | "opus" => 2,
-        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "odt" | "ods" | "rtf" | "csv" | "epub" | "md" => 3,
-        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "iso" | "img" | "cab" | "vhd" | "vhdx" | "vmdk" => 4,
-        "exe" | "dll" | "msi" | "sys" | "bin" | "dat" | "pak" | "lib" | "pdb" | "obj" | "rlib" | "so" => 5,
-        "rs" | "py" | "js" | "jsx" | "tsx" | "html" | "css" | "json" | "c" | "cpp" | "h" | "java" | "cs" | "go" | "toml" | "yml" | "yaml" | "xml" | "php" | "kt" | "swift" | "dart" | "o" | "class" | "map" => 6,
-        _ => 7,
-    }
-}

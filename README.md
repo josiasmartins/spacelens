@@ -1,17 +1,31 @@
-﻿# SpaceLens
+# SpaceLens
 
-Analisador de disco para Windows, escrito em Rust. Mostra o que está ocupando espaço: maiores arquivos e pastas, duplicados e arquivos antigos, numa interface escura e moderna.
+Fast disk analyzer for Windows, written in Rust. See what is taking up your space: biggest files and
+folders, duplicates and files nobody touched in years, in a modern dark interface (UI text is in Portuguese).
 
-## Recursos
-- Varredura paralela muito rápida (jwalk + rayon)
-- Duplicados por conteúdo: tamanho → hash parcial → hash completo (BLAKE3)
-- Visão geral por tipo de arquivo, extensões mais pesadas e sugestões
-- Maiores arquivos, maiores pastas e arquivos sem uso há anos, com busca e filtro de tamanho
-- Remoção segura: tudo vai para a Lixeira do Windows, com confirmação
-- Arraste uma pasta para a janela ou passe o caminho como argumento
+## Features
+- Parallel scan of folders or **all drives at once** (drag a folder onto the window, or pass it as an argument)
+- Overview by file type, heaviest extensions and suggestions
+- Biggest files, biggest folders, old files, with search and size filters
+- Duplicates by content: size, then BLAKE3 of the head, of two samples, and finally of the whole file
+- Safe removal: files go to the Recycle Bin after a confirmation
 
-## Compilar
+## Build and run
 ```powershell
 cargo build --release
+target\release\spacelens.exe [folder ...]
 ```
-O executável fica em `target\release\spacelens.exe`.
+
+## Layout
+- `src/scan/` engine (`walk`, `summary`, `dupes`), `src/discard.rs`, `src/format.rs`, `src/model.rs` (library crate)
+- `src/app/` egui screens, `src/theme.rs` look and feel, `src/main.rs` entry point
+
+## Tests
+```powershell
+cargo test --release
+```
+Engine tests (`scan_engine`, `duplicates_engine`, `format`, `discard`) run anywhere. The end-to-end tests
+(`app_basics`, `navigation`, `filters`, `duplicates`, `trash`) open the real `spacelens.exe` on a generated
+file tree and press buttons from a script (`SPACELENS_SCRIPT`, e.g. `wait:scan,view:largest,select:0,trash,confirm`),
+then check the state it logs (`SPACELENS_LOG`) and the files on disk. Deleted files go to `SPACELENS_TRASH_DIR`
+instead of the Recycle Bin. On CI the window tests are skipped (`SPACELENS_SKIP_GUI_TESTS=1`).
