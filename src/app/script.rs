@@ -51,6 +51,7 @@ impl App {
         }
         if self.script.cooldown > 0 {
             self.script.cooldown -= 1;
+            ctx.request_repaint(); // keep frames coming: egui sleeps when nothing happens
             return;
         }
         let Some(step) = self.script.steps.front().cloned() else {

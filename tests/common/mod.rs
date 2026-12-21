@@ -172,6 +172,7 @@ impl State {
 fn parse(log: &str) -> Vec<State> {
     log.lines()
         .filter_map(|l| l.strip_prefix("step "))
+        .filter(|l| !l.contains(" exit | "))
         .map(|l| {
             let (head, rest) = l.split_once(" | ").expect("malformed state line");
             let kv = rest.split(' ').filter_map(|p| p.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect();
