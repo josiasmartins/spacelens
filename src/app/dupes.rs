@@ -25,7 +25,7 @@ impl App {
             }
         });
         ui.add_space(4.0);
-        let sel = &mut self.selected;
+        let (sel, root) = (&mut self.selected, self.system_root.as_deref());
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
             for g in self.dupes.iter().take(MAX_GROUPS) {
                 card(ui, |ui| {
@@ -43,7 +43,7 @@ impl App {
                         });
                     });
                     for (i, f) in g.files.iter().enumerate() {
-                        file_row(ui, f, if i == 0 { 1.0 } else { 0.0 }, sel);
+                        file_row(ui, f, if i == 0 { 1.0 } else { 0.0 }, sel, protect::assess(&f.path, root));
                     }
                 });
                 ui.add_space(4.0);

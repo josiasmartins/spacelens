@@ -23,11 +23,11 @@ impl App {
             return empty_state(ui, "Nenhum arquivo encontrado com esses filtros.");
         }
         let max = d.files[self.cache[0]].size.max(1) as f32;
-        let (cache, sel) = (&self.cache, &mut self.selected);
+        let (cache, sel, root) = (&self.cache, &mut self.selected, self.system_root.as_deref());
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show_rows(ui, 52.0, cache.len(), |ui, rows| {
             for r in rows {
                 let f = &d.files[cache[r]];
-                file_row(ui, f, f.size as f32 / max, sel);
+                file_row(ui, f, f.size as f32 / max, sel, protect::assess(&f.path, root));
             }
         });
     }

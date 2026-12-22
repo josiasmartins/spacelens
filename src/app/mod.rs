@@ -4,6 +4,7 @@ mod chrome;
 mod dialogs;
 mod dupes;
 mod lists;
+mod removal;
 mod screens;
 mod script;
 mod widgets;
@@ -11,13 +12,14 @@ mod widgets;
 use crate::theme::{self, *};
 use eframe::egui::{self, vec2, Align, Color32, Layout, Rect, RichText, Sense, Stroke, Ui};
 use spacelens::{
-    discard::{self, Mode},
+    discard::{self, Failure, Mode},
     format::*,
+    protect::{self, Level, Risk},
     scan, DupGroup, FileEntry, Msg, Progress, ScanData,
 };
 use std::{
-    collections::HashMap,
-    path::PathBuf,
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
     sync::{atomic::Ordering::Relaxed, mpsc, Arc},
     time::{Duration, SystemTime},
 };
@@ -64,7 +66,12 @@ pub struct App {
     years: u32,
     /// Selected files and their sizes.
     selected: HashMap<PathBuf, u64>,
-    confirm: bool,
+    pending: Option<removal::Pending>,
+    /// Files the Recycle Bin refused for their size, waiting for the user to decide.
+    too_large: Vec<(PathBuf, u64)>,
+    /// Everything removed since the last scan started (duplicates may arrive later).
+    removed: HashSet<PathBuf>,
+    system_root: Option<PathBuf>,
     /// Last status line shown under the title (text, success?).
     message: Option<(String, bool)>,
     /// Key of the filters the cached list was built for, and the cached row indices into `data.files`.
@@ -81,7 +88,12 @@ impl App {
             .map(|c| PathBuf::from(format!("{}:\\", c as char)))
             .filter(|p| p.exists())
             .collect();
-        let discard_mode = std::env::var_os("SPACELENS_TRASH_DIR").map_or(Mode::RecycleBin, |d| Mode::MoveTo(d.into()));
+        let max = std::env::var("SPACELENS_TRASH_MAX_BYTES").ok().and_then(|v| v.parse().ok());
+        let discard_mode = match (std::env::var_os("SPACELENS_TRASH_DIR"), max) {
+            (Some(d), Some(max)) => Mode::MoveToLimited(d.into(), max),
+            (Some(d), None) => Mode::MoveTo(d.into()),
+            (None, _) => Mode::RecycleBin,
+        };
         let dup_idx = std::env::var("SPACELENS_DUP_MIN").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
         Self {
             roots: vec![],
@@ -98,7 +110,10 @@ impl App {
             dup_idx: dup_idx.min(DUP_MIN.len() - 1),
             years: 2,
             selected: HashMap::new(),
-            confirm: false,
+            pending: None,
+            too_large: vec![],
+            removed: HashSet::new(),
+            system_root: std::env::var_os("SPACELENS_SYSTEM_ROOT").map(PathBuf::from),
             message: None,
             cache_key: String::new(),
             cache: vec![],
@@ -118,6 +133,9 @@ impl App {
         self.dupes.clear();
         self.dupes_ready = false;
         self.selected.clear();
+        self.pending = None;
+        self.too_large.clear();
+        self.removed.clear();
         self.cache_key.clear();
         self.message = None;
         self.view = View::Overview;
@@ -138,7 +156,12 @@ impl App {
         while let Ok(msg) = rx.try_recv() {
             match msg {
                 Msg::Scanned(data) => self.data = Some(*data),
-                Msg::Dupes(groups) => {
+                Msg::Dupes(mut groups) => {
+                    // files deleted while the search was running must not come back
+                    for g in &mut groups {
+                        g.files.retain(|f| !self.removed.contains(&f.path));
+                    }
+                    groups.retain(|g| g.files.len() > 1);
                     self.dupes = groups;
                     self.dupes_ready = true;
                     self.running = false;
@@ -185,25 +208,6 @@ impl App {
             self.selected.extend(g.files.iter().skip(1).map(|f| (f.path.clone(), f.size)));
         }
     }
-
-    /// Moves the selected files away (Recycle Bin by default) and updates every list.
-    fn delete_selected(&mut self) {
-        let paths: Vec<PathBuf> = self.selected.drain().map(|(p, _)| p).collect();
-        let outcome = discard::discard(&paths, &self.discard_mode);
-        if let Some(data) = self.data.take() {
-            self.data = Some(scan::without(data, &outcome.removed));
-        }
-        for g in &mut self.dupes {
-            g.files.retain(|f| !outcome.removed.contains(&f.path));
-        }
-        self.dupes.retain(|g| g.files.len() > 1);
-        self.cache_key.clear();
-        let removed = outcome.removed.len();
-        self.message = Some(match outcome.error {
-            None => (format!("{removed} item(ns) movido(s) para a Lixeira."), true),
-            Some(e) => (format!("{removed} movido(s). Alguns falharam: {e}"), false),
-        });
-    }
 }
 
 impl eframe::App for App {
@@ -241,5 +245,6 @@ impl eframe::App for App {
             }
         });
         self.confirm_dialog(&ctx);
+        self.too_large_dialog(&ctx);
     }
 }

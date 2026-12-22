@@ -113,14 +113,116 @@ fn e2e_removing_the_whole_selection_and_rescanning_agree() {
     assert_eq!(after.num("groups"), 0);
 }
 
+// ---- regression: "the item is too large for the Recycle Bin" ----
+
+/// Limit that only the two 3 MB movies exceed.
+const BIN_LIMIT: &str = "2500000";
+
 #[test]
-fn e2e_a_file_that_vanished_is_reported_not_fatal() {
+fn e2e_a_file_too_large_for_the_bin_is_offered_for_permanent_deletion() {
     if skip() {
         return;
     }
-    let f = Fixture::standard("trash-vanish");
-    // The app has already listed the file when it is removed behind its back: do it from the
-    // fixture side by scripting a scan of a folder whose file we delete before the removal runs.
-    let out = Gui::new(&f, "wait:scan,view:largest,select:0,trash,confirm").run();
-    assert!(out.exited_cleanly);
+    let f = Fixture::standard("trash-toolarge");
+    // the two biggest rows (movies, too large) and one that fits
+    let script = "wait:scan,view:largest,select:0,select:1,select:2,trash,confirm,permanent";
+    let out = Gui::new(&f, script).env("SPACELENS_TRASH_MAX_BYTES", BIN_LIMIT).run();
+    let refused = &out.steps[out.steps.len() - 2];
+    assert_eq!(refused.num("too_large"), 2, "{}", out.log);
+    assert_eq!(refused.num("files") as usize, FILES - 1, "what fits is removed, the rest stays listed");
+    assert!(refused.get("msg").contains("grande_demais_para_a_Lixeira"), "{}", refused.get("msg"));
+    assert!(!refused.get("msg").contains("Os_{"), "no technical dump for the user");
+    let s = out.last();
+    assert_eq!((s.num("too_large"), s.num("files") as usize), (0, FILES - 3));
+    assert!(s.get("msg").contains("apagado(s)_permanentemente"));
+    assert!(!exists(&f, "videos/movie.mp4") && !exists(&f, "videos/movie_copy.mp4"));
+    assert_eq!(names(&f.trash()).len(), 1);
+}
+
+#[test]
+fn e2e_a_too_large_file_is_kept_unless_the_user_agrees() {
+    if skip() {
+        return;
+    }
+    let f = Fixture::standard("trash-toolarge-keep");
+    let out = Gui::new(&f, "wait:scan,view:largest,select:0,trash,confirm,keep,permanent")
+        .env("SPACELENS_TRASH_MAX_BYTES", BIN_LIMIT)
+        .run();
+    assert_eq!((out.last().num("too_large"), out.last().num("files") as usize), (0, FILES));
+    assert!(exists(&f, "videos/movie.mp4") && exists(&f, "videos/movie_copy.mp4"));
+}
+
+#[test]
+fn e2e_a_file_in_use_is_explained_and_kept() {
+    if skip() {
+        return;
+    }
+    use std::os::windows::fs::OpenOptionsExt;
+    let f = Fixture::standard("trash-inuse");
+    let _lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(f.path("old/old.zip")).unwrap();
+    let out = Gui::new(&f, "wait:scan,view:largest,search:old.zip,select:0,trash,confirm").run();
+    let s = out.last();
+    assert!(s.get("msg").contains("está_em_uso"), "{}", s.get("msg"));
+    assert_eq!((s.num("files") as usize, s.num("too_large")), (FILES, 0));
+    assert!(exists(&f, "old/old.zip"));
+}
+
+// ---- warnings for files the system relies on ----
+
+/// The fixture root plays the role of `C:\`.
+fn system_fixture(name: &str) -> Fixture {
+    let f = Fixture::standard(name);
+    write(&f.path("pagefile.sys"), &bytes(80, 4_000_000), DAY);
+    write(&f.path("Program Files/App/app.dll"), &bytes(81, 3_500_000), DAY);
+    f
+}
+
+fn run_system(f: &Fixture, script: &str) -> Outcome {
+    Gui::new(f, script).env("SPACELENS_SYSTEM_ROOT", &f.root.display().to_string()).run()
+}
+
+#[test]
+fn e2e_deleting_a_system_file_warns_and_needs_an_acknowledgement() {
+    if skip() {
+        return;
+    }
+    let f = system_fixture("risk-blocked");
+    let out = run_system(&f, "wait:scan,view:largest,search:pagefile,select:0,trash,confirm");
+    let s = out.last();
+    assert!(s.flag("confirm"), "the dialog stays open");
+    assert_eq!((s.num("risks"), s.num("critical")), (1, 1));
+    assert!(exists(&f, "pagefile.sys"), "nothing is removed without the acknowledgement");
+}
+
+#[test]
+fn e2e_after_acknowledging_the_warning_the_removal_happens() {
+    if skip() {
+        return;
+    }
+    let f = system_fixture("risk-ack");
+    let out = run_system(&f, "wait:scan,view:largest,search:app.dll,select:0,trash,ack,confirm");
+    assert_eq!(out.steps[out.steps.len() - 2].num("critical"), 0, "a program file is a warning, not critical");
+    assert!(!out.last().flag("confirm"));
+    assert!(!exists(&f, "Program Files/App/app.dll"));
+}
+
+#[test]
+fn e2e_the_acknowledgement_is_asked_again_every_time() {
+    if skip() {
+        return;
+    }
+    let f = system_fixture("risk-again");
+    let out = run_system(&f, "wait:scan,view:largest,search:pagefile,select:0,trash,ack,cancel,trash,confirm");
+    assert!(out.last().flag("confirm"));
+    assert!(exists(&f, "pagefile.sys"));
+}
+
+#[test]
+fn e2e_ordinary_files_need_no_acknowledgement() {
+    if skip() {
+        return;
+    }
+    let f = system_fixture("risk-none");
+    let out = run_system(&f, "wait:scan,view:largest,search:report.pdf,select:0,trash");
+    assert_eq!(out.last().num("risks"), 0);
 }

@@ -39,7 +39,13 @@ pub(super) fn file_name(f: &FileEntry) -> String {
 }
 
 /// Linha de arquivo: checkbox · nome/caminho · data · tamanho · "Mostrar".
-pub(super) fn file_row(ui: &mut Ui, f: &FileEntry, frac: f32, selected: &mut HashMap<PathBuf, u64>) {
+pub(super) fn file_row(
+    ui: &mut Ui,
+    f: &FileEntry,
+    frac: f32,
+    selected: &mut HashMap<PathBuf, u64>,
+    risk: Option<Risk>,
+) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
     let p = ui.painter();
     if ui.rect_contains_pointer(rect) {
@@ -61,7 +67,7 @@ pub(super) fn file_row(ui: &mut Ui, f: &FileEntry, frac: f32, selected: &mut Has
             selected.remove(&f.path);
         }
     }
-    let w = (c.available_width() - 290.0).max(120.0);
+    let w = (c.available_width() - 380.0).max(120.0);
     c.allocate_ui(vec2(w, 40.0), |ui| {
         ui.set_width(w);
         ui.vertical(|ui| {
@@ -77,6 +83,10 @@ pub(super) fn file_row(ui: &mut Ui, f: &FileEntry, frac: f32, selected: &mut Has
         }
         ui.add_sized([84.0, 20.0], egui::Label::new(RichText::new(human(f.size)).strong().color(ACCENT2)));
         ui.add_sized([84.0, 20.0], egui::Label::new(RichText::new(date(f.modified)).color(MUTED)));
+        if let Some(risk) = risk {
+            let tag = if risk.level == Level::Critical { "SISTEMA" } else { "IMPORTANTE" };
+            ui.label(RichText::new(tag).strong().size(11.5).color(DANGER)).on_hover_text(risk.reason);
+        }
     });
 }
 

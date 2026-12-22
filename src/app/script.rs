@@ -5,7 +5,7 @@
 //! to the file named by `SPACELENS_LOG`, which is what the tests assert on.
 //!
 //! Steps: `wait:scan` `wait:dupes` · `view:overview|largest|folders|dupes|old` · `search:TEXT`
-//! `size:N` `years:N` · `select:N` `group:N` `extras` `clear` · `trash` `confirm` `cancel` ·
+//! `size:N` `years:N` · `select:N` `group:N` `extras` `clear` · `trash` `ack` `confirm` `cancel` `permanent` `keep` ·
 //! `scan:PATH|PATH` `rescan` `cancel-scan` · `snapshot` `exit`.
 
 use super::*;
@@ -109,14 +109,16 @@ impl App {
             }
             "extras" => self.select_all_extras(),
             "clear" => self.selected.clear(),
-            "trash" => self.confirm = !self.selected.is_empty(),
-            "confirm" => {
-                if self.confirm {
-                    self.confirm = false;
-                    self.delete_selected();
+            "trash" => self.open_confirm(),
+            "ack" => {
+                if let Some(p) = &mut self.pending {
+                    p.acknowledged = true;
                 }
             }
-            "cancel" => self.confirm = false,
+            "confirm" => self.confirm_removal(),
+            "cancel" => self.pending = None,
+            "permanent" => self.delete_too_large(),
+            "keep" => self.too_large.clear(),
             "scan" => {
                 let roots: Vec<PathBuf> = arg.split('|').filter(|s| !s.is_empty()).map(PathBuf::from).collect();
                 self.start(ctx, roots);
@@ -178,7 +180,16 @@ impl App {
             ("wasted", wasted.to_string()),
             ("dupes_ready", self.dupes_ready.to_string()),
             ("running", self.running.to_string()),
-            ("confirm", self.confirm.to_string()),
+            ("confirm", self.pending.is_some().to_string()),
+            ("risks", self.pending.as_ref().map_or(0, |p| p.risks.len()).to_string()),
+            (
+                "critical",
+                self.pending
+                    .as_ref()
+                    .map_or(0, |p| p.risks.iter().filter(|r| r.1.level == Level::Critical).count())
+                    .to_string(),
+            ),
+            ("too_large", self.too_large.len().to_string()),
             ("roots", self.roots.len().to_string()),
             ("top_ext", top_ext),
             ("top_folder", top_folder),

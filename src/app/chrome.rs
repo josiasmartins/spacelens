@@ -105,7 +105,7 @@ impl App {
             ui.add(
                 egui::ProgressBar::new(if t == 0 { 0.0 } else { d as f32 / t as f32 })
                     .animate(true)
-                    .desired_height(14.0)
+                    .desired_height(22.0)
                     .fill(ACCENT)
                     .text(format!("Procurando duplicados… {} de {}", num(d), num(t))),
             );

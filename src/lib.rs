@@ -6,6 +6,7 @@
 pub mod discard;
 pub mod format;
 pub mod model;
+pub mod protect;
 pub mod scan;
 
 pub use model::{DupGroup, ExtStat, FileEntry, FolderEntry, Msg, Progress, ScanData};
