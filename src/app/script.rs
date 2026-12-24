@@ -6,7 +6,7 @@
 //!
 //! Steps: `wait:scan` `wait:dupes` · `view:overview|largest|folders|dupes|old` · `search:TEXT`
 //! `size:N` `years:N` · `select:N` `group:N` `extras` `clear` · `trash` `ack` `confirm` `cancel` `permanent` `keep` ·
-//! `toggle:N` `clean` `clean-ok` `clean-cancel` · `scan:PATH|PATH` `rescan` `cancel-scan` · `snapshot` `exit`.
+//! `deep` `all` `toggle:N` `clean` `clean-ok` `clean-cancel` · `scan:PATH|PATH` `rescan` `cancel-scan` · `snapshot` `exit`.
 
 use super::*;
 use std::{collections::VecDeque, io::Write};
@@ -121,6 +121,11 @@ impl App {
             "cancel" => self.pending = None,
             "permanent" => self.delete_too_large(),
             "keep" => self.too_large.clear(),
+            "deep" => {
+                self.cleanup.deep = !self.cleanup.deep;
+                self.analyze_junk(ctx);
+            }
+            "all" => self.cleanup.choose_all(),
             "toggle" => {
                 if let Some(&kind) = spacelens::cleanup::KINDS.get(n) {
                     self.cleanup.toggle(kind);
@@ -206,6 +211,7 @@ impl App {
             ("top_folder", top_folder),
             ("clean_bytes", self.cleanup.chosen_bytes().to_string()),
             ("clean_kinds", self.cleanup.chosen.len().to_string()),
+            ("deep", self.cleanup.deep.to_string()),
             ("clean_confirm", self.cleanup.confirm.to_string()),
             ("msg", msg),
         ];

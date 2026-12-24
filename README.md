@@ -9,7 +9,10 @@ folders, duplicates and files nobody touched in years, in a modern dark interfac
 - Biggest files, biggest folders, old files, with search and size filters
 - Duplicates by content: size, then BLAKE3 of the head, of two samples, and finally of the whole file
 - **Cleanup screen**: temporary files, browser, thumbnail, crash and shader caches (safe, pre-selected);
-  developer caches and old installers (opt-in). Allow-list only, so personal files are never touched
+  developer caches and old installers (opt-in).
+- **Deep cleanup** (opt-in): empty the Recycle Bin, build folders of idle projects (`node_modules`, `target`,
+  `build`), downloaded packages, Windows Update leftovers and driver installers.
+  Allow-list only, so personal files are never touched
 - Safe removal: files go to the Recycle Bin after a confirmation; system and program files need an explicit
   acknowledgement, and files too large for the Recycle Bin are only deleted for good if you agree
 

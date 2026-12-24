@@ -346,3 +346,53 @@ impl Fixture {
         f
     }
 }
+
+/// Files of the deep profile that must survive a full deep cleanup.
+pub const DEEP_KEPT: [&str; 8] = [
+    "code/web/package.json",
+    "code/web/src/index.js",
+    "code/active/package.json",
+    "code/active/node_modules/lib.js",
+    "code/notes/target/report.txt",
+    "code/notes/build/plan.txt",
+    "$Recycle.Bin/S-1-5-21/desktop.ini",
+    "Documents/thesis.docx",
+];
+
+impl Fixture {
+    /// `junk` plus what only the deep cleanup looks at.
+    pub fn deep(name: &str) -> Fixture {
+        let f = Fixture::junk(name);
+        let put = |rel: &str, content: &[u8]| write(&f.path(rel), content, 90 * DAY);
+        put("$Recycle.Bin/S-1-5-21/$RAAA/deleted.bin", &bytes(1, 1000));
+        put("$Recycle.Bin/S-1-5-21/$IAAA", b"info");
+        put("$Recycle.Bin/S-1-5-21/desktop.ini", b"ini");
+        put(".cargo/registry/cache/crate.bin", &bytes(2, 100));
+        put("AppData/Local/Pub/Cache/pkg.dart", b"x");
+        put("Windows/SoftwareDistribution/Download/update.cab", b"cab");
+        put("NVIDIA/driver.exe", b"nv");
+        put("code/web/package.json", b"{}");
+        put("code/web/src/index.js", b"js");
+        put("code/web/node_modules/dep/index.js", b"dep");
+        put("code/rust/target/CACHEDIR.TAG", b"Signature: 8a477f597d28d172789f06886806bc55");
+        put("code/rust/target/release/app.exe", b"exe");
+        // a project in use: the manifest was edited today
+        write(&f.path("code/active/package.json"), b"{}", 60);
+        put("code/active/node_modules/lib.js", b"lib");
+        // folders with the same names that are not build output
+        put("code/notes/target/report.txt", b"mine");
+        put("code/notes/build/plan.txt", b"mine");
+        // make the folders as old as their files
+        for dir in ["code/web/node_modules/dep", "code/web/node_modules", "code/rust/target/release", "code/rust/target"] {
+            age_dir(&f.path(dir), 90 * DAY);
+        }
+        f
+    }
+}
+
+fn age_dir(path: &Path, age_secs: u64) {
+    use std::os::windows::fs::OpenOptionsExt;
+    const BACKUP_SEMANTICS: u32 = 0x0200_0000; // needed to open a directory
+    let dir = fs::OpenOptions::new().write(true).custom_flags(BACKUP_SEMANTICS).open(path).unwrap();
+    dir.set_modified(SystemTime::now() - Duration::from_secs(age_secs)).unwrap();
+}

@@ -1,6 +1,6 @@
 [package]
 name = "spacelens"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "SpaceLens - fast disk analyzer for Windows: biggest files and folders, duplicates, old files"
 license = "MIT"

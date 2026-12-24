@@ -17,8 +17,12 @@ pub struct Cleanup {
     rx: Option<mpsc::Receiver<Job>>,
     /// `None` until the first analysis finishes.
     pub groups: Option<Vec<Group>>,
+    /// Folders shown for the build folders card.
+    builds: Vec<(PathBuf, u64)>,
     pub chosen: HashSet<Kind>,
     pub confirm: bool,
+    /// Also look for the deep cleanup categories.
+    pub deep: bool,
 }
 
 impl Cleanup {
@@ -36,6 +40,10 @@ impl Cleanup {
 
     pub fn chosen_bytes(&self) -> u64 {
         self.picked().map(Group::size).sum()
+    }
+
+    pub fn choose_all(&mut self) {
+        self.chosen = self.groups.iter().flatten().map(|g| g.kind).collect();
     }
 
     fn chosen_files(&self) -> usize {
@@ -58,9 +66,9 @@ impl App {
         self.cleanup.rx = Some(rx);
         self.cleanup.groups = None;
         self.cleanup.confirm = false;
-        let (places, ctx) = (self.cleanup.places.clone(), ctx.clone());
+        let (places, deep, ctx) = (self.cleanup.places.clone(), self.cleanup.deep, ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(Job::Found(cleanup::find(&places)));
+            let _ = tx.send(Job::Found(cleanup::find(&places, deep)));
             ctx.request_repaint();
         });
     }
@@ -93,6 +101,11 @@ impl App {
         match job {
             Job::Found(groups) => {
                 self.cleanup.chosen = groups.iter().map(|g| g.kind).filter(|k| k.is_safe()).collect();
+                self.cleanup.builds = groups
+                    .iter()
+                    .filter(|g| g.kind == Kind::BuildFolders)
+                    .flat_map(|g| cleanup::output_folders(&g.files))
+                    .collect();
                 self.cleanup.groups = Some(groups);
             }
             Job::Done(outcome, sizes) => {
@@ -127,7 +140,9 @@ impl App {
             return;
         };
         let (bytes, files) = (self.cleanup.chosen_bytes(), self.cleanup.chosen_files());
-        let (mut clean, mut again, mut toggled) = (false, false, None);
+        let (mut clean, mut again, mut toggled, mut all) = (false, false, None, false);
+        let mut deep = self.cleanup.deep;
+        let mut deep_changed = false;
         let busy = self.cleanup.busy();
         card(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -146,18 +161,26 @@ impl App {
                     }
                 });
             });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                deep_changed = ui
+                    .add_enabled(!busy, egui::Checkbox::new(&mut deep, "Limpeza profunda (libera mais espaço)"))
+                    .changed();
+                all = ui.add_enabled(!busy, egui::Button::new("Marcar tudo")).clicked();
+            });
         });
         ui.add_space(6.0);
         if groups.is_empty() {
             empty_state(ui, "Nada para limpar. Seu disco já está em ordem!");
         }
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-            for (safe, title) in [(true, "Seguro para apagar"), (false, "Revise antes de marcar")] {
-                if !groups.iter().any(|g| g.kind.is_safe() == safe) {
+            let section = |k: Kind| if k.is_deep() { 2 } else { usize::from(!k.is_safe()) };
+            for (number, title) in ["Seguro para apagar", "Revise antes de marcar", "Limpeza profunda"].into_iter().enumerate() {
+                if !groups.iter().any(|g| section(g.kind) == number) {
                     continue;
                 }
                 ui.label(RichText::new(title).strong().size(16.0));
-                for g in groups.iter().filter(|g| g.kind.is_safe() == safe) {
+                for g in groups.iter().filter(|g| section(g.kind) == number) {
                     card(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
@@ -175,12 +198,19 @@ impl App {
                                 ui.label(RichText::new(format!("{} arquivos", num(g.files.len() as u64))).color(MUTED));
                             });
                         });
-                        egui::CollapsingHeader::new("Ver arquivos").id_salt(g.kind).show(ui, |ui| {
-                            for f in g.files.iter().take(LISTED) {
-                                let line = format!("{}  ·  {}", human(f.size), f.path.display());
+                        let builds = g.kind == Kind::BuildFolders;
+                        let title = if builds { "Ver pastas" } else { "Ver arquivos" };
+                        egui::CollapsingHeader::new(title).id_salt(g.kind).show(ui, |ui| {
+                            let rows: Vec<(&Path, u64)> = if builds {
+                                self.cleanup.builds.iter().take(LISTED).map(|(p, s)| (p.as_path(), *s)).collect()
+                            } else {
+                                g.files.iter().take(LISTED).map(|f| (f.path.as_path(), f.size)).collect()
+                            };
+                            for (path, size) in rows {
+                                let line = format!("{}  ·  {}", human(size), path.display());
                                 ui.add(egui::Label::new(RichText::new(line).size(12.0).color(MUTED)).truncate());
                             }
-                            if g.files.len() > LISTED {
+                            if !builds && g.files.len() > LISTED {
                                 ui.label(format!("… e mais {}.", num((g.files.len() - LISTED) as u64)));
                             }
                         });
@@ -188,9 +218,24 @@ impl App {
                 }
                 ui.add_space(6.0);
             }
+            if self.cleanup.deep {
+                card(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("Mais espaço, feito por você (terminal como administrador)").strong());
+                    ui.label("powercfg /h off   remove o hiberfil.sys (desliga a hibernação)");
+                    ui.label("docker system prune -a   apaga imagens e containers que o Docker não usa");
+                });
+            }
         });
         if let Some(kind) = toggled {
             self.cleanup.toggle(kind);
+        }
+        if all {
+            self.cleanup.choose_all();
+        }
+        if deep_changed {
+            self.cleanup.deep = deep;
+            self.analyze_junk(&ctx);
         }
         if clean {
             self.cleanup.confirm = true;
@@ -208,12 +253,20 @@ impl App {
         let (files, bytes) = (self.cleanup.chosen_files(), self.cleanup.chosen_bytes());
         let permanent = self.cleanup.picked().any(|g| g.kind.is_permanent());
         let restorable = self.cleanup.picked().any(|g| !g.kind.is_permanent());
+        let bin = self.cleanup.chosen.contains(&Kind::RecycleBin);
+        let builds = self.cleanup.chosen.contains(&Kind::BuildFolders);
         let (mut yes, mut no) = (false, false);
         dialogs::window("Limpar o disco").show(ctx, |ui| {
             ui.set_width(440.0);
             ui.label(RichText::new(format!("Apagar {} arquivos ({})?", num(files as u64), human(bytes))).strong().size(17.0));
             if permanent {
                 ui.label(RichText::new("Caches e temporários são apagados de vez, para liberar o espaço agora.").color(DANGER));
+            }
+            if bin {
+                ui.label(RichText::new("A Lixeira será esvaziada: não dá para recuperar.").color(DANGER));
+            }
+            if builds {
+                ui.label(RichText::new("Projetos parados precisarão ser compilados ou instalados de novo.").color(MUTED));
             }
             if restorable {
                 ui.label(RichText::new("Os instaladores vão para a Lixeira e podem ser restaurados.").color(MUTED));

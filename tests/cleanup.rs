@@ -81,3 +81,28 @@ fn e2e_a_scripted_run_without_a_fake_profile_never_sees_real_files() {
     let out = Gui::new(&f, "view:clean,wait:clean,snapshot").scan(None).run();
     assert_eq!((out.last().num("rows"), out.last().num("clean_bytes")), (0, 0));
 }
+
+#[test]
+fn e2e_deep_cleanup_shows_more_but_selects_nothing_extra_by_itself() {
+    if skip() {
+        return;
+    }
+    let f = Fixture::deep("ui-deep-open");
+    let out = run_clean(&f, "view:clean,wait:clean,deep,wait:clean,snapshot");
+    let s = out.last();
+    assert!(s.flag("deep"));
+    assert_eq!((s.num("rows"), s.num("clean_kinds")), (12, 5), "{}", out.log);
+}
+
+#[test]
+fn e2e_select_all_and_clean_everything_deep() {
+    if skip() {
+        return;
+    }
+    let f = Fixture::deep("ui-deep-run");
+    run_clean(&f, "view:clean,wait:clean,deep,wait:clean,all,clean,clean-ok,wait:clean");
+    assert!(!exists(&f, "code/rust/target") && !exists(&f, "NVIDIA/driver.exe"));
+    for keep in DEEP_KEPT {
+        assert!(exists(&f, keep), "{keep}");
+    }
+}
