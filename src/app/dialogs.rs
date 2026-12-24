@@ -5,11 +5,11 @@ use super::*;
 /// How many risky files the confirmation lists by name.
 const LISTED_RISKS: usize = 6;
 
-fn window(title: &str) -> egui::Window<'_> {
+pub(super) fn window(title: &str) -> egui::Window<'_> {
     egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
 }
 
-fn danger_button(text: &str) -> egui::Button<'static> {
+pub(super) fn danger_button(text: &str) -> egui::Button<'static> {
     egui::Button::new(RichText::new(text.to_owned()).strong().color(Color32::WHITE)).fill(DANGER)
 }
 

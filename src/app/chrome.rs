@@ -24,6 +24,7 @@ impl App {
             (View::Folders, "Maiores pastas", None),
             (View::Dupes, "Duplicados", n_dup),
             (View::Old, "Arquivos antigos", None),
+            (View::Cleanup, "Limpeza", None),
         ];
         for (v, label, badge) in items {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
@@ -45,7 +46,7 @@ impl App {
             if let Some(n) = badge {
                 p.text(rect.right_center() - vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, n.to_string(), egui::FontId::proportional(12.5), ACCENT2);
             }
-            if resp.clicked() && self.data.is_some() {
+            if resp.clicked() && (self.data.is_some() || v == View::Cleanup || self.view == View::Cleanup) {
                 self.view = v;
             }
         }
@@ -57,6 +58,7 @@ impl App {
     pub(super) fn topbar(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             let title = match (self.data.is_some(), self.view) {
+                (_, View::Cleanup) => "Limpeza do disco",
                 (false, _) => "Começar",
                 (_, View::Overview) => "Visão geral",
                 (_, View::Largest) => "Maiores arquivos",

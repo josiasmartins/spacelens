@@ -3,6 +3,7 @@
 //! The GUI (`main.rs` + `app/`) is a thin layer on top of this crate, which keeps the engine
 //! testable without opening a window.
 
+pub mod cleanup;
 pub mod discard;
 pub mod format;
 pub mod model;

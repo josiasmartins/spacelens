@@ -302,3 +302,47 @@ pub fn touch(path: &Path) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     File::create(path).unwrap();
 }
+
+// ---------------------------------------------------------------------------------------------
+// Fake user profile for the cleanup
+// ---------------------------------------------------------------------------------------------
+
+/// Bytes of the junk in `Fixture::junk` that is safe to delete (pre-selected).
+pub const JUNK_SAFE_BYTES: u64 = 1000 + 500 + 2000 + 300 + 400 + 600 + 700;
+
+/// Files of `Fixture::junk` that no cleanup may ever delete.
+pub const JUNK_KEPT: [&str; 7] = [
+    "Documents/thesis.docx",
+    "Downloads/holiday.jpg",
+    "Downloads/new-setup.exe",
+    "AppData/Local/Temp/fresh.tmp",
+    "AppData/Local/Google/Chrome/User Data/Default/Login Data",
+    "AppData/Local/Google/Chrome/User Data/Default/History",
+    "AppData/Local/Microsoft/Windows/Explorer/settings.db",
+];
+
+impl Fixture {
+    pub fn junk(name: &str) -> Fixture {
+        let f = Fixture::empty(name);
+        let put = |rel: &str, len: usize, age: u64| write(&f.path(rel), &bytes(len as u64, len), age);
+        let local = "AppData/Local";
+        put(&format!("{local}/Temp/old.tmp"), 1000, 3 * DAY);
+        put(&format!("{local}/Temp/sub/setup.log"), 500, 3 * DAY);
+        put(&format!("{local}/Temp/fresh.tmp"), 50, 60);
+        let chrome = format!("{local}/Google/Chrome/User Data/Default");
+        put(&format!("{chrome}/Cache/Cache_Data/f_000001"), 2000, DAY);
+        put(&format!("{chrome}/Login Data"), 100, 90 * DAY);
+        put(&format!("{chrome}/History"), 100, 90 * DAY);
+        put(&format!("{local}/Mozilla/Firefox/Profiles/x.default/cache2/ff_entry"), 300, DAY);
+        put(&format!("{local}/Microsoft/Windows/Explorer/thumbcache_256.db"), 400, DAY);
+        put(&format!("{local}/Microsoft/Windows/Explorer/settings.db"), 100, 90 * DAY);
+        put(&format!("{local}/CrashDumps/app.dmp"), 600, DAY);
+        put(&format!("{local}/D3DSCache/a/shader.bin"), 700, DAY);
+        put(&format!("{local}/npm-cache/_cacache/pkg.tgz"), 800, DAY);
+        put("Downloads/old-setup.exe", 900, 60 * DAY);
+        put("Downloads/new-setup.exe", 900, DAY);
+        put("Downloads/holiday.jpg", 900, 400 * DAY);
+        put("Documents/thesis.docx", 900, 400 * DAY);
+        f
+    }
+}

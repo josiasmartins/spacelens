@@ -6,7 +6,7 @@
 //!
 //! Steps: `wait:scan` `wait:dupes` · `view:overview|largest|folders|dupes|old` · `search:TEXT`
 //! `size:N` `years:N` · `select:N` `group:N` `extras` `clear` · `trash` `ack` `confirm` `cancel` `permanent` `keep` ·
-//! `scan:PATH|PATH` `rescan` `cancel-scan` · `snapshot` `exit`.
+//! `toggle:N` `clean` `clean-ok` `clean-cancel` · `scan:PATH|PATH` `rescan` `cancel-scan` · `snapshot` `exit`.
 
 use super::*;
 use std::{collections::VecDeque, io::Write};
@@ -64,6 +64,7 @@ impl App {
             ("wait", "scan") => self.data.is_none(),
             ("wait", "dupes") => !self.dupes_ready,
             ("wait", "idle") => self.running,
+            ("wait", "clean") => self.cleanup.busy() || self.cleanup.groups.is_none(),
             _ => false,
         };
         if blocked {
@@ -88,6 +89,7 @@ impl App {
                     "largest" => View::Largest,
                     "folders" => View::Folders,
                     "dupes" => View::Dupes,
+                    "clean" => View::Cleanup,
                     "old" => View::Old,
                     _ => View::Overview,
                 }
@@ -119,6 +121,14 @@ impl App {
             "cancel" => self.pending = None,
             "permanent" => self.delete_too_large(),
             "keep" => self.too_large.clear(),
+            "toggle" => {
+                if let Some(&kind) = spacelens::cleanup::KINDS.get(n) {
+                    self.cleanup.toggle(kind);
+                }
+            }
+            "clean" => self.cleanup.confirm = self.cleanup.chosen_bytes() > 0,
+            "clean-ok" => self.run_cleanup(ctx),
+            "clean-cancel" => self.cleanup.confirm = false,
             "scan" => {
                 let roots: Vec<PathBuf> = arg.split('|').filter(|s| !s.is_empty()).map(PathBuf::from).collect();
                 self.start(ctx, roots);
@@ -155,6 +165,7 @@ impl App {
             View::Folders => folders,
             View::Dupes => self.dupes.len(),
             View::Overview => 0,
+            View::Cleanup => self.cleanup.groups.as_ref().map_or(0, Vec::len),
         };
         let first = self.visible_files().first().and_then(|(p, _)| p.file_name().map(|n| n.to_string_lossy().into_owned()));
         let msg = self.message.as_ref().map_or(String::new(), |(m, _)| m.clone());
@@ -193,6 +204,9 @@ impl App {
             ("roots", self.roots.len().to_string()),
             ("top_ext", top_ext),
             ("top_folder", top_folder),
+            ("clean_bytes", self.cleanup.chosen_bytes().to_string()),
+            ("clean_kinds", self.cleanup.chosen.len().to_string()),
+            ("clean_confirm", self.cleanup.confirm.to_string()),
             ("msg", msg),
         ];
         kv.iter().map(|(k, v)| format!("{k}={}", v.replace(' ', "_"))).collect::<Vec<_>>().join(" ")

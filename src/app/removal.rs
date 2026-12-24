@@ -61,23 +61,30 @@ impl App {
         }
     }
 
-    /// Updates every list and tells the user what happened.
-    fn apply(&mut self, outcome: discard::Outcome, verb: &str) {
+    /// Drops deleted files from the scan results, the duplicates and the selection.
+    pub(super) fn forget(&mut self, gone: HashSet<PathBuf>) {
         if let Some(data) = self.data.take() {
-            self.data = Some(scan::without(data, &outcome.removed));
+            self.data = Some(scan::without(data, &gone));
         }
         for g in &mut self.dupes {
-            g.files.retain(|f| !outcome.removed.contains(&f.path));
+            g.files.retain(|f| !gone.contains(&f.path));
         }
         self.dupes.retain(|g| g.files.len() > 1);
+        self.selected.retain(|p, _| !gone.contains(p));
         self.cache_key.clear();
-        let mut text = format!("{} item(ns) {verb}.", outcome.removed.len());
-        if let Some((path, why)) = outcome.failed.first() {
+        self.removed.extend(gone);
+    }
+
+    /// Updates every list and tells the user what happened.
+    fn apply(&mut self, outcome: discard::Outcome, verb: &str) {
+        let (count, failed) = (outcome.removed.len(), outcome.failed);
+        self.forget(outcome.removed);
+        let mut text = format!("{} item(ns) {verb}.", count);
+        if let Some((path, why)) = failed.first() {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            text += &format!(" {} não removido(s): {name} {}", outcome.failed.len(), why.explain());
-            text += if outcome.failed.len() > 1 { " (e outros)." } else { "." };
+            text += &format!(" {} não removido(s): {name} {}", failed.len(), why.explain());
+            text += if failed.len() > 1 { " (e outros)." } else { "." };
         }
-        self.message = Some((text, outcome.failed.is_empty()));
-        self.removed.extend(outcome.removed);
+        self.message = Some((text, failed.is_empty()));
     }
 }

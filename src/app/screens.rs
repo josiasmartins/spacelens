@@ -50,6 +50,7 @@ impl App {
             View::Largest | View::Old => self.file_list(ui),
             View::Folders => self.folders(ui),
             View::Dupes => self.dupes_view(ui),
+            View::Cleanup => self.cleanup_view(ui),
         }
     }
 

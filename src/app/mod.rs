@@ -1,6 +1,7 @@
 //! The egui application: state, event loop and screens.
 
 mod chrome;
+mod cleanup;
 mod dialogs;
 mod dupes;
 mod lists;
@@ -48,6 +49,7 @@ pub enum View {
     Folders,
     Dupes,
     Old,
+    Cleanup,
 }
 
 pub struct App {
@@ -78,6 +80,7 @@ pub struct App {
     cache_key: String,
     cache: Vec<usize>,
     discard_mode: Mode,
+    cleanup: cleanup::Cleanup,
     script: script::Script,
 }
 
@@ -118,6 +121,7 @@ impl App {
             cache_key: String::new(),
             cache: vec![],
             discard_mode,
+            cleanup: cleanup::Cleanup::new(),
             script: script::Script::from_env(),
         }
     }
@@ -223,6 +227,7 @@ impl eframe::App for App {
                 self.start(&ctx, vec![dir]);
             }
         }
+        self.poll_cleanup(&ctx);
         self.run_script(&ctx);
         self.refresh_cache();
 
@@ -230,13 +235,15 @@ impl eframe::App for App {
         egui::Panel::left("nav").exact_size(220.0).frame(nav).show(ui, |ui| self.sidebar(ui));
         let top = egui::Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(24, 14));
         egui::Panel::top("top").frame(top).show(ui, |ui| self.topbar(ui, &ctx));
-        if !self.selected.is_empty() {
+        if !self.selected.is_empty() && self.view != View::Cleanup {
             let bar = egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::symmetric(24, 12));
             egui::Panel::bottom("actions").frame(bar).show(ui, |ui| self.action_bar(ui));
         }
         let body = egui::Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(24, 8));
         egui::CentralPanel::default().frame(body).show(ui, |ui| {
-            if self.data.is_some() {
+            if self.view == View::Cleanup {
+                self.cleanup_view(ui);
+            } else if self.data.is_some() {
                 self.content(ui);
             } else if self.running {
                 self.progress_screen(ui);
@@ -246,5 +253,6 @@ impl eframe::App for App {
         });
         self.confirm_dialog(&ctx);
         self.too_large_dialog(&ctx);
+        self.cleanup_dialog(&ctx);
     }
 }
